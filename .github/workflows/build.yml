@@ -1,26 +1,22 @@
 name: Build and verify Windows x64
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container: debian:trixie
+    runs-on: windows-2022
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
-      - name: Install build tools
+      - name: Compile C++/WinRT and bundle the app
+        run: .\build.cmd
+      - name: Launch WebView2 and check the native bridge
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends gcc libc6-dev binutils libllvm19 python3 nodejs
-      - name: Build and run tests
-        run: |
-          python3 build.py
-          python3 verify.py
+          $p = Start-Process dist\Luma-Island-0.3.0-x64.exe -ArgumentList '--smoke' -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Startup timed out" }
+          if ($p.ExitCode -ne 0) { throw "Startup exited with $($p.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: Luma-Island-Windows-x64
-          path: Luma-Island-*-x64.exe
+          path: dist/
           if-no-files-found: error
