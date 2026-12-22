@@ -50,7 +50,10 @@ function updateTop(){
  const t=remaining();
  const songNow=song(),mini=options.mini&&!!songNow.source&&(external()||playing||position>0);
  island.classList.toggle('mini',mini);
- const cap=mini?miniPlayer(songNow):`<button data-a="expand" class="idle" title="Открыть Luma · Ctrl + Alt + I">
+ const mediaFields=['title','artist','source','cover','prev','play','next','playing'];
+ const redraw=mini&&(!updateTop.mini||mediaFields.some(k=>songNow[k]!==updateTop.mini[k]));
+ updateTop.mini=mini?songNow:null;
+ const cap=mini?(redraw?miniPlayer(songNow):updateTop.capsule):`<button data-a="expand" class="idle" title="Открыть Luma · Ctrl + Alt + I">
  <span class="miniCover">${icon(t?'focus':'brand',19)}</span><b>${t?fmt(t):time}</b><i class="line"></i><span class="briefTemp">${status}</span></button>`;
  $('#clock').title=t?'Фокус · '+fmt(t):'Таймер фокуса';
  for(let [key,html] of [['clock',clock],['brief',brief],['capsule',cap]])if(updateTop[key]!==html){$('#'+key).innerHTML=html;updateTop[key]=html}
@@ -526,9 +529,9 @@ if(native){
    for(const k of Object.keys(radioPending))clearTimeout(radioPending[k]);
    radioPending={};devicesUI()
   }
-  if(msg.startsWith('light:')&&Date.now()>holdLight){brightness=+msg.slice(6);devicesUI()}
+  if(msg.startsWith('light:')&&(msg==='light:-1'||Date.now()>holdLight)){brightness=+msg.slice(6);devicesUI()}
   if(msg.startsWith('mixer:')){mixer=JSON.parse(msg.slice(6));mixerUI()}
-  if(msg.startsWith('sound:')&&Date.now()>holdVolume){
+  if(msg.startsWith('sound:')&&(msg.startsWith('sound:-1:')||Date.now()>holdVolume)){
    const parts=msg.split(':');audioReady=+parts[1]>=0;volume=Math.max(0,+parts[1]);muted=parts[2]==='1';volumeUI()
   }
  });
@@ -546,5 +549,5 @@ reportRect();send('ready');
 if(!canSave)toast('Хранилище недоступно. Данные останутся до закрытия.')
 maybeRefresh();
 setInterval(()=>{checkTimer();updateTop()},1000);
-setInterval(()=>{if(!folded&&song().playing)tickMusic()},300);
+setInterval(()=>{if(!folded&&(external()?session.playing:playing))tickMusic()},300);
 setInterval(maybeRefresh,60000);

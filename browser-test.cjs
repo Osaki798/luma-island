@@ -44,7 +44,11 @@ async function run(){
   await page.click('#capsule .song');
   await shot('home');
   await page.click('.songOpen');
+  await page.hover('.wide .art');
   await shot('player');
+  const coverBox=await page.locator('.wide .art').boundingBox();
+  const trackBox=await page.locator('.wide .track').boundingBox();
+  assert(trackBox.x>coverBox.x+coverBox.width,'Artwork and title must not overlap on hover');
   assert(await page.locator('.wide').count());
   await page.click('#seek',{position:{x:50,y:8}});
   await page.click('[data-a="forward10"]');

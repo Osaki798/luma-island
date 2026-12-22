@@ -56,27 +56,28 @@ function wave(){
  return '<span class="wave" aria-hidden="true">'+[9,19,14,22,10].map((n,i)=>'<i style="--z:'+n+'px;--d:-'+[.5,.82,.16,.68,.44][i]+'s"></i>').join('')+'</span>';
 }
 function range(id,label,value,max){return `<input type="range" id="${id}" aria-label="${label}" min="0" max="${max}" value="${value}" style="--val:${value/max*100}%">`}
-let session={},sessionTime=0,large=false,dragSeek=false,holdSeek=0;
+let session={},sessionTime=0,large=false,dragSeek=false,holdSeek=0,pendingMusic=false;
 const external=()=>native&&options.system;
+const localArt=tracks.map((_,i)=>cover(i));
 function song(){
  if(external())return session;
  const t=tracks[track];
  return {title:t.title,artist:'Luma Radio',source:'Luma Radio',album:'Встроенная коллекция',
-  playing,cover:cover(track),position:getTime(),duration:t.seconds,prev:true,next:true,play:true,seek:true}
+  playing,cover:localArt[track],position:getTime(),duration:t.seconds,prev:true,next:true,play:true,seek:true}
 }
 function playhead(s){
  const elapsed=external()&&s.playing?(Date.now()-sessionTime)/1000:0;
  return Math.min(s.duration||0,Math.max(0,(s.position||0)+elapsed))
 }
 function receiveMedia(s){
- if(!('cover' in s)&&s.title===session.title&&s.source===session.source)s.cover=session.cover;
  if(s.cover&&!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s.cover))s.cover='';
+ if(!('cover' in s)&&s.title===session.title&&s.source===session.source)s.cover=session.cover;
  const changed=['title','artist','source','album','cover','duration','playing','prev','next','play','seek','error'].some(k=>session[k]!==s[k]);
  if(s.title!==session.title || s.source!==session.source){holdSeek=0;dragSeek=false}
  if(holdSeek>Date.now()&&s.title===session.title)s.position=playhead(session);
  session=s;sessionTime=Date.now();
  if(!external())return;
- if(changed&&!dragSeek)refreshMusic();else tickMusic()
+ if(changed){if(dragSeek)pendingMusic=true;else refreshMusic()}else tickMusic()
 }
 function transport(s,mini=false){
  function key(a,k,t,cls,z){
@@ -93,7 +94,7 @@ function songInfo(s){
  <span class="track"><b title="${esc(title)}">${esc(title)}</b><span title="${esc(artist)}">${esc(artist)}</span></span>`
 }
 function miniPlayer(s){
- return `<button class="song" data-a="expand" aria-label="Открыть панель">${songInfo(s)}</button>
+ return `<button class="song" data-a="expand" aria-label="Открыть панель">${songInfo(s)}${s.playing?wave():''}</button>
  <div class="transport">${transport(s,true)}</div>`
 }
 function renderMusic(){
@@ -113,12 +114,13 @@ function renderMusic(){
  <button class="songOpen" data-a="large" title="${large?'Вернуться к панели':'Развернуть плеер'}">${songInfo(s)}</button>
  ${ib('large',large?'shrink':'expand',large?'К панели':'Развернуть плеер','growPlayer',16)}
  </div>
- <div class="deck"><button class="sourcePick" data-a="source" aria-label="Выбрать плеер">${icon('sound',13)}<span class="ellipsis">${esc(s.source)}</span>${icon('chevron',13)}</button>
+ <div class="deck"><button class="sourcePick" data-a="source" title="Выбрать плеер" aria-label="Выбрать плеер">${icon('music',14)}<span class="ellipsis">${esc(s.source)}</span>${icon('chevron',13)}</button>
  ${large?`<div class="album ellipsis">${esc(s.album||s.artist||s.source)}</div>`:''}
  ${progress}
  <div class="transport">${back}${transport(s)}${forward}</div></div></div>`
 }
 function refreshMusic(){
+ pendingMusic=false;
  const s=song();
  document.body.classList.toggle('playing',!!s.playing);
  if(!s.source&&large){large=false;if(page==='home')render();return}
@@ -132,7 +134,7 @@ function tickMusic(){
  $('#seek').value=n;$('#seek').style.setProperty('--val',n/s.duration*100+'%');$('#elapsed').textContent=fmt(n)
 }
 function seekTo(v){
- const s=song();dragSeek=false;
+ const s=song();dragSeek=false;if(pendingMusic)refreshMusic();
  if(!s.seek)return;
  const n=Math.max(0,Math.min(v,s.duration));
  if(external()){
@@ -188,5 +190,5 @@ document.addEventListener('wheel',e=>{
  e.preventDefault();
  if(Date.now()-lastWheel<600)return;
  const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
- if(delta){lastWheel=Date.now();musicCommand(delta>0?'next':'prev')}
+ if(delta){if(folded)cancelAuto();lastWheel=Date.now();musicCommand(delta>0?'next':'prev')}
 },{passive:false});
