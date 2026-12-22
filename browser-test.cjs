@@ -79,6 +79,31 @@ async function run(){
   assert(await page.locator('.silent').count());
   await page.click('.tryRadio');await page.click('.player [data-a="next"]');
   assert.equal(await page.textContent('.songOpen b'),'Northern Lights');
+  // Capture the two real layouts side by side with the original demo wallpaper.
+  await page.setViewportSize({width:1060,height:510});
+  await page.evaluate(()=>{
+   stopMusic();options.system=true;receive('media:'+JSON.stringify(state));
+   receive('radios:1:0');brightness=72;volume=54;muted=false;render('home');
+   scene(1);
+   const mini=island.cloneNode(true);
+   mini.classList.add('small');
+   mini.querySelector('#panel').remove();
+   mini.querySelector('#capsule').inert=false;
+   const box=document.createElement('aside');
+   box.innerHTML=`<div class="brandMark">${icon('brand',38)} Luma Island</div>`;
+   box.append(mini);
+   document.body.append(box);
+  });
+  await page.addStyleTag({content:`
+   .desktop #sky{display:block}
+   .stage{position:absolute;left:45px;top:67px;padding:0}
+   aside{position:absolute;right:47px;top:64px;width:352px;display:grid;gap:22px}
+   .brandMark{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;letter-spacing:-1.6px;color:white;font-size:39px;text-shadow:0 2px 15px #16102333}
+   .brandMark svg{color:#ffede1}
+   .desktop #island,.desktop #island.small{box-shadow:0 21px 45px -8px #1a153661,0 6px 12px #1b153727}
+  `});
+  await page.screenshot({path:'screens/preview.png',animations:'disabled'});
+
   assert.deepEqual(errors,[]);
   console.log('Mini player, expanded player, swipe, wheel, seek, radios, brightness, app volumes and fallbacks OK');
  } finally{await browser.close()}

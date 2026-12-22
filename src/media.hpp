@@ -45,6 +45,7 @@ struct MediaTask {
     static bool command(const Session& player,const wstring &msg){
         if(!player) return false;
         auto info=player.GetPlaybackInfo();
+        if(!info || !info.Controls()) return false;
         auto c=info.Controls();
         if(msg==L"play"){
             if(c.IsPlayPauseToggleEnabled()) return player.TryTogglePlayPauseAsync().get();
@@ -56,6 +57,7 @@ struct MediaTask {
         if(msg==L"next" && c.IsNextEnabled()) return player.TrySkipNextAsync().get();
         if(msg.starts_with(L"seek:") && c.IsPlaybackPositionEnabled()){
             auto t=player.GetTimelineProperties();
+            if(!t) return false;
             int s=number(msg.substr(5),8640000);
             if(s<0) return false;
             auto minPos=t.MinSeekTime().count(),maxPos=t.MaxSeekTime().count();
@@ -90,6 +92,7 @@ struct MediaTask {
             if(!current){previousKey.clear();deliver(L"media:{}");return;}
             auto props=current.TryGetMediaPropertiesAsync().get();
             auto info=current.GetPlaybackInfo();
+            if(!info || !info.Controls()) throw std::runtime_error("No playback info");
             auto c=info.Controls();
             bool playing=info.PlaybackStatus()==media::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
             Object state;
@@ -118,6 +121,7 @@ struct MediaTask {
             }else previousKey.clear();
             try{
                 auto t=current.GetTimelineProperties();
+                if(!t) throw std::runtime_error("No timeline");
                 double duration=(t.EndTime()-t.StartTime()).count()/1e7;
                 double pos=(t.Position()-t.StartTime()).count()/1e7;
                 if(playing){

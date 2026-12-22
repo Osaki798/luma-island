@@ -373,7 +373,7 @@ function act(a,k){
  case 'pin':options.pin=!options.pin;tune();save();if(page==='settings')render();toast(options.pin?'Островок закреплён':'Островок откреплён');break;
  case 'forecast':render('weather');break;
  case 'time':timerDialog();break;
- case 'expand':fold(false);break;
+ case 'expand':if(page!=='home'&&island.classList.contains('mini'))render('home');fold(false);break;
  case 'large':large=!large;render('home',true);break;
  case 'pick':chooseSource(k);break;
  case 'radio':toggleRadio(k);break;
@@ -532,7 +532,8 @@ if(native){
   if(msg.startsWith('light:')&&(msg==='light:-1'||Date.now()>holdLight)){brightness=+msg.slice(6);devicesUI()}
   if(msg.startsWith('mixer:')){mixer=JSON.parse(msg.slice(6));mixerUI()}
   if(msg.startsWith('sound:')&&(msg.startsWith('sound:-1:')||Date.now()>holdVolume)){
-   const parts=msg.split(':');audioReady=+parts[1]>=0;volume=Math.max(0,+parts[1]);muted=parts[2]==='1';volumeUI()
+   const parts=msg.split(':');audioReady=+parts[1]>=0;volume=Math.max(0,+parts[1]);muted=parts[2]==='1';volumeUI();
+   if(!audioReady){mixer={device:'',apps:[]};mixerUI()}
   }
  });
  new ResizeObserver(reportRect).observe(island);

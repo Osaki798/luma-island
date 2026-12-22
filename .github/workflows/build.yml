@@ -31,3 +31,30 @@ jobs:
           name: Luma-Island-Windows-x64
           path: dist/
           if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.3.0]')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Luma-Island-Windows-x64
+          path: dist
+      - name: Verify the tested EXE and publish v0.3.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create v0.3.0 Luma-Island-0.3.0-x64.exe SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Luma Island 0.3.0 · Музыка и управление" \
+            --notes "Мини-плеер с обложкой, выбор источника, переключение треков свайпом и колесом. Wi-Fi, Bluetooth, яркость, звук и микшер приложений прямо в островке.
+
+          Для Windows 10 (1809+) и 11 x64 с Microsoft Edge WebView2 Runtime. Закройте старую версию через трей и запустите EXE. Цифровой подписи нет. Доступность функций зависит от плеера, устройств и разрешений Windows."
+          gh release view v0.3.0 --json url,assets --jq '.url, .assets[].url'
+          gh release download v0.3.0 --pattern '*.exe' --dir verify
+          cd verify
+          sha256sum --check ../SHA256SUMS
