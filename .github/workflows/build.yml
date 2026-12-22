@@ -10,11 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends gcc binutils libllvm19 python3 nodejs
+          apt-get install -y --no-install-recommends gcc libc6-dev binutils libllvm19 python3 nodejs
       - name: Build and run tests
         run: |
           python3 build.py
