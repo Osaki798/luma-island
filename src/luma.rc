@@ -1,7 +1,7 @@
 #include <windows.h>
 1 ICON "src\\Luma.ico"
-1 RT_HTML "Preview.html"
-1 RT_MANIFEST "src\\luma.manifest"
+1 23 "Preview.html"
+1 24 "src\\luma.manifest"
 1 VERSIONINFO
 FILEVERSION 0,3,0,0
 PRODUCTVERSION 0,3,0,0

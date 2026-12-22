@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Compile C++/WinRT and bundle the app
         run: .\build.cmd
+      - name: Test the control panel and bridge messages
+        run: node test.cjs
       - name: Launch WebView2 and check the native bridge
         run: |
           $p = Start-Process dist\Luma-Island-0.3.0-x64.exe -ArgumentList '--smoke' -PassThru

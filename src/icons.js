@@ -1,4 +1,10 @@
 const shapes={
+ music:'<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/>',
+ expand:'<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
+ shrink:'<path d="M3 9h6V3m6 0v6h6M9 21v-6H3m18 0h-6v6"/>',
+ chevron:'<path d="m6 9 6 6 6-6"/>',
+ back10:'<path d="M4 5v5h5M4 10a9 9 0 1 1 1 7"/><path d="M8 13l1-1v5m4-3v1a1.7 2 0 0 0 3.4 0v-1a1.7 2 0 0 0-3.4 0" stroke-width="1.4"/>',
+ forward10:'<path d="M20 5v5h-5m5 0a9 9 0 1 0-1 7"/><path d="M8 13l1-1v5m4-3v1a1.7 2 0 0 0 3.4 0v-1a1.7 2 0 0 0-3.4 0" stroke-width="1.4"/>',
  home:'<rect x="3" y="3" width="7" height="7" rx="2.2"/><rect x="14" y="3" width="7" height="7" rx="2.2"/><rect x="3" y="14" width="7" height="7" rx="2.2"/><rect x="14" y="14" width="7" height="7" rx="2.2"/>',
  tasks:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
  clip:'<rect x="5" y="5" width="14" height="16" rx="3"/><rect x="9" y="3" width="6" height="4" rx="1.5" fill="var(--base)"/><path d="M9 12h6m-6 4h4"/>',
