@@ -3,7 +3,7 @@
 winrt::fire_and_forget requestRadio(wstring op){
     try{
         auto access=co_await radios::Radio::RequestAccessAsync();
-        if(access==radios::RadioAccessStatus::Allowed){ wireless.push(op); return; }
+        if(access==radios::RadioAccessStatus::Allowed){ wireless.push(op); co_return; }
     }catch(...){}
     deliver(L"info:Windows не разрешила управлять радиомодулем");
     wireless.push(L"check");
