@@ -110,6 +110,7 @@ struct Worker {
 #include "media.hpp"
 #include "devices.hpp"
 #include "transfer.hpp"
+#include "assistant.hpp"
 
 int offset=12, dpi=96, width=0, height=0;
 HRGN mask=nullptr;
@@ -178,6 +179,8 @@ void handle(const wstring &msg){
         if(!smoke) KillTimer(window,1);
         ShowWindow(window,SW_SHOWNOACTIVATE);
         SetTimer(window,2,70,nullptr);
+        assistant::questions.start<assistant::Question>(24h,true,L"info:Сервис недоступен");
+        assistant::speaker.start<assistant::Voice>(24h,true,L"info:Проверьте установленные голоса Windows");
         music.start<MediaTask>(1100ms,true,L"media:{\"error\":true}");
         sound.start<SoundTask>(1200ms,false,L"sound:-1:0");
         light.start<LightTask>(6500ms,false,L"light:-1");
@@ -189,6 +192,7 @@ void handle(const wstring &msg){
         expanded=true;sound.push(L"check");wireless.push(L"check");light.push(L"check");
         if(!hotkey) post(L"info:Ctrl + Alt + I уже используется. Откройте Luma из трея");
     }
+    else if(assistant::handle(msg))return;
     else if(msg==L"share:stop") transfer::cancelled=true;
     else if(msg==L"share:folder") transfer::showFolder();
     else if(msg.starts_with(L"share:start:") && number(msg.substr(12),999)>=0) transfer::start(number(msg.substr(12),999));
@@ -330,7 +334,7 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp){
         case WM_DISPLAYCHANGE:case WM_SETTINGCHANGE:if(window) place();break;
         case WM_CLOSE:
             if(stopping.exchange(true)) return 0;
-            for(auto w:{&music,&sound,&light,&wireless}) w->changed.notify_all();
+            for(auto w:{&music,&sound,&light,&wireless,&assistant::speaker,&assistant::questions}) w->changed.notify_all();
             if(hotkey) UnregisterHotKey(hwnd,763);
             Shell_NotifyIcon(NIM_DELETE,&tray);
             if(controller) controller->Close();
