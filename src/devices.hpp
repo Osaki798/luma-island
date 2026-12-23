@@ -1,15 +1,12 @@
 #pragma once
-// The permission request starts on the foreground UI thread, after a click.
-winrt::fire_and_forget requestRadio(wstring op){
-    try{
-        auto access=co_await radios::Radio::RequestAccessAsync();
-        if(access==radios::RadioAccessStatus::Allowed){ wireless.push(op); co_return; }
-    }catch(...){}
-    deliver(L"info:Windows не разрешила управлять радиомодулем");
-    wireless.push(L"check");
-}
+#include "preferences.hpp"
 struct RadioTask {
     void operator()(const wstring &msg){
+        bool wifiRequest=msg.starts_with(L"wifi:");
+        bool btRequest=msg.starts_with(L"bt:");
+        bool direct=wifiRequest && wifiSwitch(msg==L"wifi:1");
+        bool canChange=(btRequest || (wifiRequest && !direct)) && alreadyAllowed();
+        if(direct) std::this_thread::sleep_for(300ms);
         auto list=radios::Radio::GetRadiosAsync().get();
         using State=radios::RadioState;
         using Kind=radios::RadioKind;
@@ -19,7 +16,7 @@ struct RadioTask {
             auto kind=radio.Kind();
             if(kind!=Kind::WiFi && kind!=Kind::Bluetooth) continue;
             bool network=kind==Kind::WiFi;
-            if(msg.starts_with(network?L"wifi:":L"bt:")){
+            if(canChange && msg.starts_with(network?L"wifi:":L"bt:")){
                 auto target=msg.ends_with(L":1")?State::On:State::Off;
                 if(radio.State()!=target){
                     auto result=radio.SetStateAsync(target).get();
@@ -32,7 +29,8 @@ struct RadioTask {
             int &v=network?wifi:bt;
             v=std::max(v,state==State::On?1:state==State::Off?0:-1);
         }
-        if(failed) deliver(L"info:Проверьте разрешения Windows и режим «В самолёте»");
+        if(failed || ((wifiRequest || btRequest) && (wifiRequest?wifi:bt)!=int(msg.ends_with(L":1"))))
+            deliver(L"info:Windows не переключила модуль. Используйте Win + A");
         deliver(L"radios:"+to_wstring(wifi)+L":"+to_wstring(bt));
     }
 };

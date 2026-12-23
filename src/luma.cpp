@@ -1,5 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -170,6 +173,7 @@ void handle(const wstring &msg){
     if(msg==L"closed"){expanded=false;mixing=false;return;}
     if(msg==L"ready" && !ready){
         ready=true;
+        startup(L"startup:read");
         if(!smoke) KillTimer(window,1);
         ShowWindow(window,SW_SHOWNOACTIVATE);
         SetTimer(window,2,70,nullptr);
@@ -184,6 +188,7 @@ void handle(const wstring &msg){
         expanded=true;sound.push(L"check");wireless.push(L"check");light.push(L"check");
         if(!hotkey) post(L"info:Ctrl + Alt + I уже используется. Откройте Luma из трея");
     }
+    else if(msg==L"startup:on" || msg==L"startup:off") startup(msg);
     else if(msg==L"quit") PostMessage(window,WM_CLOSE,0,0);
     else if(msg==L"timerDone"){
         tray.uFlags=NIF_INFO;tray.dwInfoFlags=NIIF_INFO;
@@ -199,7 +204,7 @@ void handle(const wstring &msg){
     else if(msg==L"mixer:0") mixing=false;
     else if(msg==L"mute" || msg.starts_with(L"volume:") || msg.starts_with(L"app:")) sound.push(msg);
     else if(msg.starts_with(L"light:") && number(msg.substr(6))>=0) light.push(msg.substr(6));
-    else if(msg==L"wifi:0" || msg==L"wifi:1" || msg==L"bt:0" || msg==L"bt:1") requestRadio(msg);
+    else if(msg==L"wifi:0" || msg==L"wifi:1" || msg==L"bt:0" || msg==L"bt:1") wireless.push(msg);
     else if(msg.starts_with(L"media:")) music.push(msg.substr(6));
 }
 void reveal(const wstring &message){
