@@ -109,6 +109,7 @@ struct Worker {
 
 #include "media.hpp"
 #include "devices.hpp"
+#include "transfer.hpp"
 
 int offset=12, dpi=96, width=0, height=0;
 HRGN mask=nullptr;
@@ -188,6 +189,9 @@ void handle(const wstring &msg){
         expanded=true;sound.push(L"check");wireless.push(L"check");light.push(L"check");
         if(!hotkey) post(L"info:Ctrl + Alt + I уже используется. Откройте Luma из трея");
     }
+    else if(msg==L"share:stop") transfer::cancelled=true;
+    else if(msg==L"share:folder") transfer::showFolder();
+    else if(msg.starts_with(L"share:start:") && number(msg.substr(12),999)>=0) transfer::start(number(msg.substr(12),999));
     else if(msg==L"startup:on" || msg==L"startup:off") startup(msg);
     else if(msg==L"quit") PostMessage(window,WM_CLOSE,0,0);
     else if(msg==L"timerDone"){
@@ -338,6 +342,7 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp){
     return DefWindowProc(hwnd,message,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR cmd,int){
+    if(wcscmp(cmd,L"--transfer-test")==0){transfer::testing=true;return transfer::startSession(0);}
     smoke=wcscmp(cmd,L"--smoke")==0;
     auto mutex=CreateMutex(nullptr,FALSE,smoke?L"Local\\LumaIsland_Test":L"Local\\LumaIsland_7576C47B");
     if(mutex && GetLastError()==ERROR_ALREADY_EXISTS){

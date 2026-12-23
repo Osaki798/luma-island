@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Compile C++/WinRT and bundle the app
         run: .\build.cmd
+      - name: Test phone transfers on loopback
+        run: python test_transfer.py
       - name: Test the control panel and bridge messages
         run: node test.cjs
       - name: Check interaction and layout in Edge

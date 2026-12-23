@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Передать в Luma</title>
+<style>
+*{box-sizing:border-box}body{color-scheme:dark;margin:0;color:#f7f5ff;font:16px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 70% 8%,#45336c,transparent 58%),#100f18;padding:18px}
+main{width:min(410px,100%);background:#191822f2;border:1px solid #ffffff1a;border-radius:32px;padding:26px;box-shadow:0 15px 64px #08071866}
+b{color:#d8c6ff}h1{font-size:29px;letter-spacing:-1px;line-height:1.13}
+p,small{color:#bab6ca}button{width:100%;border:0;border-radius:17px;font:inherit;font-weight:600;background:#cdb4ff;color:#15121d;padding:15px;cursor:pointer;margin:8px 0}
+button:disabled{opacity:.54}#choose{border:1px dashed #cdb4ff99;color:#e3d8fc;background:#2c263c}
+progress{width:100%;accent-color:#88ffd3;height:8px}#state{min-height:45px;overflow-wrap:anywhere;white-space:pre-wrap}small{font-size:13px;display:block;margin-top:12px}
+</style></head>
+<body><main><b>✦　Luma Island</b><h1>С телефона<br>на компьютер</h1>
+<p>Выберите фото, видео или файлы. До 512 МБ на файл.</p>
+<input type="file" id="files" multiple hidden>
+<button id="choose">＋　Выбрать файлы</button>
+<div id="state" role="status">Приём открыт на вашем ПК</div>
+<progress id="progress" value="0" max="1"></progress>
+<button id="upload" disabled>Отправить</button>
+<small>Только для доверенной сети Wi-Fi. Передача идёт напрямую по HTTP без шифрования.</small></main>
+<script>
+const token=location.hash.slice(1), el=id=>document.getElementById(id);
+const input=el('files'),statusLine=el('state'),start=el('upload'),pick=el('choose');
+if(!/^[a-f0-9]{32}$/.test(token)){pick.disabled=true;statusLine.textContent='Отсканируйте новый QR-код на экране ПК.'}
+pick.onclick=()=>input.click();
+input.onchange=()=>{
+ const items=[...input.files],size=items.reduce((sum,f)=>sum+f.size,0);
+ statusLine.textContent=items.length+' шт. · '+(size/1048576).toFixed(1)+' МБ';
+ if(items.some(f=>f.size>536870912||!f.size))statusLine.textContent='Выберите непустые файлы до 512 МБ.';
+ start.disabled=!items.length||items.some(f=>f.size>536870912||!f.size);el('progress').value=0;
+};
+function upload(file,index,total){
+ return new Promise((ok,fail)=>{
+  const req=new XMLHttpRequest();
+  req.open('POST','/upload');
+  req.setRequestHeader('X-Luma-Token',token);
+  req.setRequestHeader('X-Luma-Name',encodeURIComponent(file.name));
+  req.setRequestHeader('Content-Type','application/octet-stream');
+  req.upload.onprogress=e=>{
+   el('progress').value=(index+e.loaded/file.size)/total;
+   statusLine.textContent=(index+1)+' из '+total+' · '+Math.round(e.loaded/file.size*100)+'%\n'+file.name
+  };
+  req.onerror=()=>fail('Нет связи. Проверьте сеть и срок действия QR-кода.');
+  req.onload=()=>req.status===201?ok():fail(req.status===413?'Лимит сеанса исчерпан. Создайте новый код.':'Не удалось сохранить файл. Проверьте окно Luma.');
+  req.send(file);
+ })
+}
+start.onclick=async()=>{
+ const items=[...input.files];start.disabled=pick.disabled=true;let done=0;
+ try{
+  for(const item of items){await upload(item,done,items.length);done++}
+  statusLine.textContent='Готово! На ПК сохранено файлов — '+done+'.';input.value='';el('progress').value=1
+ }catch(e){statusLine.textContent='Успешно передано '+done+' из '+items.length+'. '+e}
+ finally{pick.disabled=false}
+};
+</script></body></html>
