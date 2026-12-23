@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), ui=$('#content'), island=$('#island');
-const pages=[['home','Главная'],['tasks','Задачи'],['clip','Буфер'],['text','Текст'],['notes','Заметки'],['weather','Погода'],['settings','Настройки']];
+const pages=[['home','Главная'],['tasks','Задачи'],['text','Текст'],['assistant','Поиск'],['notes','Заметки'],['clip','Буфер'],['weather','Погода']];
 const tones=[['Сирень','#c6adff'],['Лёд','#86caff'],['Мята','#7be7c4'],['Персик','#ffbc91'],['Роза','#ff9dc9']];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const send=s=>{if(native)window.chrome.webview.postMessage(s)};
@@ -12,6 +12,9 @@ const seedData={tasks:native?[]:['Забрать заказ','Разобрать
 let data=seedData,canSave=true;
 try{let stored=JSON.parse(localStorage.getItem('luma_v1'));if(stored)data={...data,...stored,options:{...data.options,...stored.options}}}catch{canSave=false}
 const options=data.options;
+options.provider??='web';options.ollama??='llama3.2';options.paid??='openai/gpt-4o-mini';options.voiceMode??='low';
+useModel=options.provider!=='web';
+if(data.weather&&!data.weather.hours)data.weather.time=0;
 if(!options.mediaVersion){options.system=native;options.mediaVersion=1;options.mini=true}
 // Apply new defaults to v0.1 profiles once. Retain all other user data.
 if(options.autoVersion!==2){options.hover=true;options.autoVersion=2}
@@ -46,7 +49,7 @@ function remaining(){return data.focusEnd?Math.max(0,Math.ceil((data.focusEnd-Da
 function updateTop(){
  const d=new Date(),date=d.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'}),time=d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
  let temp=getForecast(),status=temp?`${metIcon(temp.code,temp.day,24)}${temp.temp}°`:`${icon('weather',21)} —°`;
- const clock=`<b>${time}</b><span>${date[0].toUpperCase()+date.slice(1)}</span>`,brief=status+'<span>'+esc(data.city.name.slice(0,15))+'</span>';
+ const clock=`<b>${time}</b><span>${date[0].toUpperCase()+date.slice(1)}</span>`,brief=status;
  const t=remaining();
  const songNow=song(),mini=options.mini&&!!songNow.source&&(external()||playing||position>0);
  island.classList.toggle('mini',mini);
@@ -62,7 +65,7 @@ function updateTop(){
 }
 function busy(){
  const el=document.activeElement;
- return pressing || !!$('.dialog [data-a="confirm"]') || (!appBlurred && !!el?.matches?.('input:not([type=range]), textarea, select, [contenteditable=true]'))
+ return !!phoneShare || phoneStarting || dictating || !!pendingId&&page==='assistant' || pressing || !!$('.dialog [data-a="confirm"]') || (!appBlurred && !!el?.matches?.('input:not([type=range]), textarea, select, [contenteditable=true]'))
 }
 function cancelAuto(){
  clearTimeout(hoverTimer);hoverTimer=undefined
@@ -95,9 +98,11 @@ function fold(s,auto=false){
  folded=s;
  if(s){
   // Do not immediately reopen when Esc is pressed above the capsule.
+  if(page==='transfer')stopShare();
+  dictating=false;
   blockHover=!auto&&cursorInside;canLeave=false;closeMixer();dragSeek=false;
   document.activeElement?.blur();$('.dialog')?.remove();$('#toast').classList.remove('show')
- }else{canLeave=cursorInside||auto;blockHover=false}
+ }else{canLeave=cursorInside||auto;blockHover=false;if(page==='transfer'||page==='assistant')render()}
  island.classList.toggle('small',s);$('#panel').inert=s;$('#capsule').inert=!s;
  $('#capsule').setAttribute('aria-expanded',String(!s));
  if(native){send(s?'closed':'opened');reportRect()}
@@ -120,11 +125,15 @@ function ask(label,body,ok,confirm='Удалить'){
 }
 function render(next=page,animate=false){
  closeMixer();dragSeek=false;
+ if(page==='transfer'&&next!==page)stopShare();
+ if(next!=='assistant')dictating=false;
  if(next!=='home')large=false;
  if(next!==page){animate=true;noteId=edTask=query='';cityMatches=[]}
  page=next;
- $('nav').innerHTML=pages.map(([id,t],i)=>`<button data-a="page:${id}" title="${['Панель управления','Задачи','Буфер обмена','Инструменты текста','Заметки','Погода','Настройки'][i]} · Alt + ${i+1}" class="${id===page?'active':''}" aria-current="${id===page?'page':'false'}">${icon(id,19)}${t}</button>`).join('');
- const view=({home,settings,tasks,clip,text:editor,notes,weather})[page]();
+ $('#gear').classList.toggle('selected',page==='settings'||page==='models');
+ $('#phone').classList.toggle('selected',page==='transfer');
+ $('nav').innerHTML=pages.map(([id,t],i)=>`<button data-a="page:${id}" title="${t} · Alt + ${i+1}" aria-label="${t}" class="${id===page?'active':''}" aria-current="${id===page?'page':'false'}">${icon(id,id==='weather'?24:id==='assistant'?23:19)}${id==='weather'?'':t}</button>`).join('');
+ const view=({home,settings,tasks,clip,text:editor,notes,weather,assistant,models:modelSettings,transfer:receiveFiles})[page]();
  ui.innerHTML='<div class="view '+(animate?'enter ':'')+(page==='weather'?'weatherPage':'')+'">'+view+'</div>';
  if(page==='tasks')renderTasks();
  if(page==='clip')renderClips();
@@ -213,6 +222,9 @@ function settings(){
  const sw=(key,label)=>`<div class="setrow"><span>${label}</span><button class="switch ${options[key]?'on':''}" data-a="opt:${key}" role="switch" aria-label="${label}" aria-checked="${options[key]}"></button></div>`;
  return `<div class="toolbar"><h2>Настройки</h2><span class="space"></span><span class="muted">Luma · Ctrl + Alt + I</span>${native?btn('quit','Выход'):''}</div>
  <div class="scroll settingsList">
+ <div class="setrow"><span>Автозапуск с Windows</span><button class="switch ${startupEnabled?'on':''}" data-a="startup" role="switch" aria-label="Автозапуск с Windows" aria-checked="${startupEnabled}"></button></div>
+ <div class="setrow"><span>Модели и голос</span>${btn('models',esc(modes[options.provider]),'assistant')}</div>
+ <div class="setrow"><span>Приём с телефона</span>${btn('share','QR-код','phone')}</div>
  <div class="setrow"><span>Цвет акцента</span><div class="swatches">${tones.map(([name,color],i)=>`<button class="swatch ${options.tone===i?'chosen':''}" title="${name}" aria-label="${name}" style="--tone:${color}" data-a="tone:${i}">${options.tone===i?icon('check',15):''}</button>`).join('')}</div></div>
  ${sw('hover','Раскрывать при наведении')}${sw('autoClose','Сворачивать при уходе курсора')}
  ${sw('pin','Закрепить открытым')}${sw('mini','Мини-плеер в капсуле')}
@@ -314,17 +326,33 @@ function createNote(body=''){
  const n={id:fresh(),title:body?body.split('\n')[0].slice(0,44):'',body,date:Date.now()};
  data.notes.unshift(n);save();if(page!=='notes')render('notes');noteId=n.id;query='';render();$(body?'#noteBody':'#noteTitle').focus()
 }
-const demoWeather={demo:true,code:2,temp:-4,day:true,feel:-7,wind:3,humid:76,days:[[-3,-7,2],[-2,-5,71],[-5,-10,3],[-7,-11,1],[-6,-9,2]].map(([high,low,code],i)=>({high,low,code,label:i?new Date(Date.now()+86400000*i).toLocaleDateString('ru-RU',{weekday:'short'}):'Сегодня'}))};
+let forecastMode='day';
+const demoWeather={demo:true,code:2,temp:-4,day:true,feel:-7,wind:3,humid:76,days:[[-3,-7,2],[-2,-5,71],[-5,-10,3],[-7,-11,1],[-6,-9,2],[-4,-8,0],[-1,-5,71]].map(([high,low,code],i)=>({high,low,code,label:i?new Date(Date.now()+86400000*i).toLocaleDateString('ru-RU',{weekday:'short'}):'Сегодня'})),
+ hours:[[-4,2],[-3,1],[-4,3],[-6,71],[-7,1],[-6,3]].map(([temp,code],i)=>({hour:[9,13,17,21,1,5][i],temp,code,day:i<3}))};
 function getForecast(){return data.weather||(!native&&data.city.name==='Москва'?demoWeather:null)}
 const condition=c=>c===0?'Ясно':c===1?'Малооблачно':c===2?'Переменная облачность':c===3?'Пасмурно':c<50?'Туман':c<60?'Морось':c<70?'Дождь':c<80?'Снег':c<83?'Ливень':c<90?'Снегопад':'Гроза';
+function forecastBoard(w){
+ const week=forecastMode==='week',list=week?w.days:w.hours;
+ const range=w.days[0]||{};
+ const hero=`<div class="tempHero ${w.day?'daylight':'nightlight'}">
+ <div class="tempNow"><strong>${w.temp}°</strong>${metIcon(w.code,w.day,46)}</div>
+ <b>${condition(w.code)}</b><span>Ощущается как ${w.feel}°</span>
+ <div class="hiLow">↑ ${range.high}°　↓ ${range.low}°</div></div>`;
+ const items=list?.length?list.map((d,i)=>`<div class="skySlot" title="${condition(d.code)}"><span>${week?(i?esc(d.label):'Сег.'):String(d.hour).padStart(2,'0')+':00'}</span>
+ ${metIcon(d.code,week||d.day,24)}<b>${week?d.high:d.temp}°</b>${week?`<small>${d.low}°</small>`:''}</div>`).join(''):'<span class="muted">Обновите прогноз</span>';
+ return `<div class="weatherGrid">${hero}<div class="outlook">
+ <div class="air"><span>${week?'7 дней':'Ближайшие 24 часа'}</span><span>${w.wind} м/с　·　${w.humid}%</span></div>
+ <div class="skyLine">${items}</div></div></div>`
+}
 function weather(){
  const w=getForecast(),city=esc(data.city.name);
- const search=`<form id="cityForm" class="toolbar">${icon('search',17)}<input id="city" aria-label="Город" placeholder="Другой город" maxlength="70" required minlength="2" autocomplete="off" value="${esc(query)}"><button type="submit" class="smallBtn">Найти</button>${ib('reload','reload','Обновить погоду')}</form>`;
+ const search=`<div class="toolbar skyTools"><form id="cityForm" class="cluster">
+ <input id="city" aria-label="Город" placeholder="${city}" maxlength="70" minlength="2" required value="${esc(query)}">
+ <button class="iBtn" type="submit" title="Найти город" aria-label="Найти город">${icon('search',17)}</button></form>
+ <div class="segment">${[['day','День'],['week','Неделя']].map(([key,title])=>`<button class="${forecastMode===key?'chosen':''}" data-a="forecastMode:${key}">${title}</button>`).join('')}</div>
+ ${ib('reload','reload','Обновить погоду')}</div>`;
  if(cityMatches.length)return search+'<div class="scroll">'+cityMatches.map((c,i)=>`<div class="row"><button class="titleBtn" data-a="city:${i}">${esc([c.name,c.admin1,c.country].filter(Boolean).join(', '))}</button></div>`).join('')+'</div>';
- const body=w?`<div class="weatherCard">${metIcon(w.code,w.day,62)}<div class="grow"><strong>${w.temp}°</strong><div class="ellipsis" title="${city}">${city}</div><div class="muted ellipsis">Ощущается как ${w.feel}°</div></div>
- <div class="details">${condition(w.code)}<div class="muted">Ветер ${w.wind} м/с</div><div class="muted">Влажность ${w.humid}%</div></div></div>
- <div class="days">${w.days.map(d=>`<div class="day"><span class="muted">${d.label}</span>${metIcon(d.code,true,23)}<div><b>${d.high}°</b> <span class="muted">${d.low}°</span></div></div>`).join('')}</div>`:
- empty('weather',loading?'Получаем прогноз…':'Прогноз недоступен. Проверьте подключение и обновите.');
+ const body=w?forecastBoard(w):empty('weather',loading?'Получаем прогноз…':'Прогноз недоступен. Проверьте сеть и обновите.');
  return search+body+`<div class="source"><span>${loading?'Обновление…':w?.demo?'Пример · нажмите ↻ для загрузки':w?'Обновлено '+new Date(w.time).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}${weatherErr?' · '+esc(weatherErr):''}</span><button data-a="attribution">Open-Meteo ↗</button></div>`
 }
 async function request(url){
@@ -349,12 +377,15 @@ async function refresh(city=data.city,automatic=false){
  lastWeatherTry=Date.now();loading=true;weatherErr='';cityMatches=[];if(!automatic)query='';
  if(!automatic&&page==='weather')render();
  try{
-  const result=await request('https://api.open-meteo.com/v1/forecast?latitude='+encodeURIComponent(city.lat)+'&longitude='+encodeURIComponent(city.lon)+'&current=temperature_2m,apparent_temperature,is_day,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&wind_speed_unit=ms&timezone=auto&forecast_days=5');
+  const result=await request('https://api.open-meteo.com/v1/forecast?latitude='+encodeURIComponent(city.lat)+'&longitude='+encodeURIComponent(city.lon)+'&current=temperature_2m,apparent_temperature,is_day,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,is_day&wind_speed_unit=ms&timezone=auto&forecast_days=7');
   if(call!==forecastSeq)return;
   const {current:c,daily:d}=result;
-  const days=d.time.slice(0,5).map((dt,i)=>({label:i?new Date(dt+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short'}):'Сегодня',high:Math.round(d.temperature_2m_max[i]),low:Math.round(d.temperature_2m_min[i]),code:d.weather_code[i]}));
-  if(!Number.isFinite(c.temperature_2m)||days.length!==5)throw Error();
-  data.weather={temp:Math.round(c.temperature_2m),feel:Math.round(c.apparent_temperature),day:!!c.is_day,code:c.weather_code,wind:Math.round(c.wind_speed_10m),humid:c.relative_humidity_2m,days,time:Date.now()};
+  const days=d.time.slice(0,7).map((dt,i)=>({label:i?new Date(dt+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short'}):'Сегодня',high:Math.round(d.temperature_2m_max[i]),low:Math.round(d.temperature_2m_min[i]),code:d.weather_code[i]}));
+  if(!Number.isFinite(c.temperature_2m)||days.length!==7)throw Error();
+  const h=result.hourly,start=h.time.findIndex(dt=>dt.slice(0,13)===c.time.slice(0,13));
+  if(start<0)throw Error();
+  const hours=Array.from({length:6},(_,j)=>start+4*j).map(i=>({hour:Number(h.time[i].slice(11,13)),temp:Math.round(h.temperature_2m[i]),day:!!h.is_day[i],code:h.weather_code[i]}));
+  data.weather={hours,temp:Math.round(c.temperature_2m),feel:Math.round(c.apparent_temperature),day:!!c.is_day,code:c.weather_code,wind:Math.round(c.wind_speed_10m),humid:c.relative_humidity_2m,days,time:Date.now()};
   data.city=city;save()
  }catch{
   if(call!==forecastSeq)return;
@@ -419,6 +450,7 @@ function act(a,k){
   save();tune();render();$('.settingsList').scrollTop=pos;break
  }
  case 'quit':send('quit');break;
+ default:toolAction(a,k);
  }
 }
 document.addEventListener('click',e=>{
@@ -437,6 +469,10 @@ document.addEventListener('submit',e=>{
   if(edTask){data.tasks.find(t=>t.id===edTask).title=title;edTask=''}
   else{data.tasks.unshift({id:fresh(),title,flag:false,done:false});if(filter==='done')filter='all'}
   save();render();$('#taskInput').focus();
+ }else if(kind==='askForm')runQuestion();
+ else if(kind==='keyForm'){
+  if(!native){toast('Ключ можно добавить в версии Windows');return}
+  const input=$('#apiKey');if(input.value.trim()){send('key:'+input.value.trim());input.value=''}
  }else if(kind==='cityForm'){
   const q=$('#city').value.trim();if(q.length>=2)findCity(q)
  }
@@ -455,6 +491,10 @@ document.addEventListener('input',e=>{
    clearTimeout(lightTimer);lightTimer=setTimeout(()=>send('light:'+v),90);break;
   case 'seek':
    dragSeek=true;el.style.setProperty('--val',v/el.max*100+'%');$('#elapsed').textContent=fmt(+v);break;
+  case 'question':promptText=v;break;
+  case 'provider':options.provider=v;useModel=v!=='web';save();render();break;
+  case 'modelId':options[options.provider==='local'?'ollama':'paid']=v.trim();save();break;
+  case 'voiceMode':options.voiceMode=v;save();send('say:stop');break;
   case 'draft':updateDraft();break;
   case 'clipInput':query=v;renderClips();break;
   case 'noteQuery':query=v;renderNotes();break;
@@ -478,6 +518,8 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.altKey&&e.code==='KeyI'){e.preventDefault();fold(!folded);return}
  if(e.key==='Escape'){
   if($('.dialog')){closeMixer();$('.dialog').remove()}
+  else if(page==='models')render('settings');
+  else if(page==='transfer')render('home');
   else if(large&&!folded){large=false;render()}
   else if(noteId){noteId='';render()}
   else if(edTask){edTask='';render()}
@@ -511,7 +553,7 @@ window.addEventListener('blur',deactivate);
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(native)reportRect();else drawScene()},130)});
 if(native){
  window.chrome.webview.addEventListener('message',e=>{
-  const msg=e.data;
+  const msg=e.data;toolMessage(msg);
   if(msg==='toggle')fold(!folded);
   if(msg==='open')fold(false);
   if(msg==='hide')deactivate();
@@ -539,7 +581,7 @@ if(native){
  new ResizeObserver(reportRect).observe(island);
  island.addEventListener('transitionend',reportRect);
 }
-$('#pin').innerHTML=icon('pin',17);$('#fold').innerHTML=icon('up',18);$('#capsule').inert=true;
+$('#gear').innerHTML=icon('settings',18);$('#phone').innerHTML=icon('phone',18);$('#pin').innerHTML=icon('pin',17);$('#fold').innerHTML=icon('up',18);$('#capsule').inert=true;
 tune();drawScene();render('home');
 if(!options.pin){
  island.classList.add('starting');fold(true,true);
@@ -549,6 +591,9 @@ if(!options.pin){
 reportRect();send('ready');
 if(!canSave)toast('Хранилище недоступно. Данные останутся до закрытия.')
 maybeRefresh();
-setInterval(()=>{checkTimer();updateTop()},1000);
+setInterval(()=>{
+ checkTimer();updateTop();
+ if(phoneShare&&$('#expires'))$('#expires').textContent=fmt(Math.max(0,Math.ceil((phoneShare.expires-Date.now())/1000)))
+},1000);
 setInterval(()=>{if(!folded&&(external()?session.playing:playing))tickMusic()},300);
 setInterval(maybeRefresh,60000);

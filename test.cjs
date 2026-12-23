@@ -29,7 +29,7 @@ async function check(desktop){
  function node(q){if(q==='.dialog'||q==='#capsule .transport:hover'||q==='#mixList'||q==='.focused'||q.includes('.dialog [data-a='))return elements[q]||null;return element(q)}
  const doc={querySelector:node,documentElement:element('html'),body:element('body'),addEventListener(e,fn){events[e]=fn}};
  const win={addEventListener(){},chrome:desktop?{webview:{postMessage(s){sent.push(s)},addEventListener(k,f){msg=f}}}:{}};
- let mockFetch=async url=>({ok:true,json:async()=>url.includes('geocoding')?{results:[{name:'Тула',latitude:54,longitude:37}]}:{current:{temperature_2m:4.6,apparent_temperature:2.5,is_day:1,weather_code:3,wind_speed_10m:5,relative_humidity_2m:80},daily:{time:Array.from({length:5},(_,i)=>'2026-12-2'+(i+2)),temperature_2m_max:[5,6,7,8,7],temperature_2m_min:[3,2,1,-1,0],weather_code:[3,0,2,71,61]}}});
+ let mockFetch=async url=>({ok:true,json:async()=>url.includes('geocoding')?{results:[{name:'Тула',latitude:54,longitude:37}]}:{hourly:{time:Array.from({length:48},(_,i)=>'2026-12-22T'+String(i).padStart(2,'0')+':00'),temperature_2m:Array(48).fill(5),is_day:Array(48).fill(1),weather_code:Array(48).fill(3)},current:{time:'2026-12-22T01:00',temperature_2m:4.6,apparent_temperature:2.5,is_day:1,weather_code:3,wind_speed_10m:5,relative_humidity_2m:80},daily:{time:Array.from({length:7},(_,i)=>'2026-12-2'+(i+2)),temperature_2m_max:[5,6,7,8,7,2,1],temperature_2m_min:[3,2,1,-1,0,1,1],weather_code:[3,0,2,71,61,1,2]}}});
  const gain={connect(){return this},gain:{setTargetAtTime(){},setValueAtTime(){},exponentialRampToValueAtTime(){}},start(){},stop(){},frequency:{},disconnect(){}};
  const sandbox={assert,views,events,sent,document:doc,window:win,innerHeight:900,innerWidth:1440,location:{origin:desktop?'https://luma.example':'null'},devicePixelRatio:1,
   localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},ResizeObserver:class{observe(){}},getComputedStyle:()=>({borderTopLeftRadius:'33px'}),
@@ -38,6 +38,9 @@ async function check(desktop){
  vm.createContext(sandbox);vm.runInContext(parts,sandbox);
  await vm.runInContext(`(async()=>{
   assert.equal(pages.length,7);
+  assert.equal(pages[3][0],'assistant');
+  assert.ok(qrImage('http://192.168.10.123:54822/#'+'a'.repeat(32)).includes('<path'));
+  assert.ok(settings().includes('Автозапуск с Windows'));
   const enter=()=>events['#island:pointerenter']({pointerType:'mouse'});
   const leave=()=>events['#island:pointerleave']({pointerType:'mouse'});
   assert.equal(folded,true,'starts folded');
@@ -80,7 +83,7 @@ async function check(desktop){
   events.input({target:{id:'noteTitle',value:'Заголовок'}});assert.equal(data.notes[0].title,'Заголовок');act('back');assert.ok($('#noteRows').innerHTML.includes('Заголовок'));
   act('tone','2');assert.equal(options.tone,2);act('opt','hover');assert.equal(options.hover,false);act('opt','hover');assert.equal(options.hover,true);
   render('weather');await findCity('Тула');assert.ok(ui.innerHTML.includes('Тула'));
-  await refresh({name:'Тула',lat:54,lon:37});assert.equal(data.weather.temp,5);assert.equal(data.weather.days.length,5);assert.ok(ui.innerHTML.includes('Пасмурно'));
+  await refresh({name:'Тула',lat:54,lon:37});assert.equal(data.weather.temp,5);assert.equal(data.weather.days.length,7);assert.ok(ui.innerHTML.includes('Пасмурно'));
   if(native){
    options.system=true;render('home');radioState.bt=1;radioState.wifi=0;
    act('radio','bt');act('radio','wifi');assert.ok(sent.includes('bt:0')&&sent.includes('wifi:1'));
