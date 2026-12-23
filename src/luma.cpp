@@ -346,6 +346,7 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp){
     return DefWindowProc(hwnd,message,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR cmd,int){
+    if(wcscmp(cmd,L"--model-test")==0)return assistant::modelTest();
     if(wcscmp(cmd,L"--transfer-test")==0){transfer::testing=true;return transfer::startSession(0);}
     smoke=wcscmp(cmd,L"--smoke")==0;
     auto mutex=CreateMutex(nullptr,FALSE,smoke?L"Local\\LumaIsland_Test":L"Local\\LumaIsland_7576C47B");

@@ -91,6 +91,7 @@ async function run(){
   await page.click('#keyForm button[type=submit]');
   assert(await page.evaluate(()=>!JSON.stringify(localStorage).includes('fixture')));
   await page.evaluate(()=>receive('key:1'));
+  await page.waitForSelector('#toast.show',{state:'hidden'});
   await page.selectOption('#provider','paid');
   await shot('models');
   await page.selectOption('#provider','local');
@@ -127,7 +128,7 @@ async function run(){
   assert.match(await page.textContent('#arrivals'),/Файл.mp4/);
   await page.click('[data-a="stopShare"]');
   assert(await page.evaluate(()=>sent.includes('share:stop')));
-  await page.evaluate(()=>{receive('share:off');data.weather={...demoWeather,time:Date.now()}});
+  await page.evaluate(()=>{receive('share:off');weatherErr='';data.weather={...demoWeather,time:Date.now()}});
   await page.click('[data-a="page:weather"]');
   await shot('day');assert.equal(await page.locator('.skySlot').count(),6);
   await page.click('[data-a="forecastMode:week"]');

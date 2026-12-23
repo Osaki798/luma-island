@@ -128,7 +128,7 @@ function render(next=page,animate=false){
  if(page==='transfer'&&next!==page)stopShare();
  if(next!=='assistant')dictating=false;
  if(next!=='home')large=false;
- if(next!==page){animate=true;noteId=edTask=query='';cityMatches=[]}
+ if(next!==page){animate=true;noteId=edTask=query='';cityMatches=[];$('#toast').classList.remove('show')}
  page=next;
  $('#gear').classList.toggle('selected',page==='settings'||page==='models');
  $('#phone').classList.toggle('selected',page==='transfer');

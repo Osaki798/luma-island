@@ -98,10 +98,15 @@ static wstring value(const Object &object,const wchar_t* name){
     return wstring(object.GetNamedString(name,L""));
 }
 struct Question {
+    wstring* testOutput=nullptr;
     void operator()(const wstring &message){
         if(message.empty())return;
         Object response;
-        auto sendResult=[&](){deliver(L"answer:"+wstring(response.Stringify().c_str()));};
+        auto sendResult=[&](){
+            auto serialized=wstring(response.Stringify().c_str());
+            if(testOutput)*testOutput=serialized;
+            else deliver(L"answer:"+serialized);
+        };
         wstring mode;
         try{
             auto input=Object::Parse(message);
@@ -174,6 +179,14 @@ struct Question {
         sendResult();
     }
 };
+static int modelTest(){
+    winrt::init_apartment();
+    wstring reply;
+    Question ask{&reply};
+    ask(LR"({"mode":"local","model":"luma-fixture","query":"Где Луна?","id":"test","search":false})");
+    try{return value(Object::Parse(reply),L"text")==L"Спутник Земли"?0:1;}
+    catch(...){return 2;}
+}
 struct Voice {
     std::vector<uint8_t> bytes;
     void operator()(const wstring &msg){
